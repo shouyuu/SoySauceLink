@@ -204,6 +204,15 @@ static BOOL darkAppearance(NSAppearance *a)
 
 // ---- the information window
 
+// the name the console's DAW list shows for this Mac: the setting the installer keeps (mcu/consolename.py)
+static NSString *consoleName(void)
+{
+    NSData *data = [NSData dataWithContentsOfFile:info(@"SSLSettings") ?: @""];
+    NSDictionary *d = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    NSString *name = [d isKindOfClass:NSDictionary.class] ? d[@"display_name"] : nil;
+    return name.length ? name : @"SoySauce Mac";
+}
+
 static const CGFloat kW = 420, kH = 568;
 static NSColor *accent(void) { return rgb(255, 77, 77); }
 
@@ -262,7 +271,7 @@ static NSColor *accent(void) { return rgb(255, 77, 77); }
 {
     NSView *v = [[NSView alloc] initWithFrame:frame];
     CGFloat w = frame.size.width;
-    [self centred:L(@"Pick SoySauce Link on the console", @"콘솔에서 SoySauce Link를 선택하세요", @"コンソールで SoySauce Link を選びます") size:15
+    [self centred:[NSString stringWithFormat:L(@"Pick “%@” on the console", @"콘솔에서 “%@” 항목을 선택하세요", @"コンソールで「%@」を選びます"), consoleName()] size:15
            weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(0, 172, w, 22) in:v];
     [self centred:L(@"It is in the DAW list. Pick it again if it drops.", @"DAW 목록에 표시됩니다. 연결되지 않으면 다시 선택해 주세요.", @"DAW の一覧に出ます。切れたら選び直してください。")
              size:12 weight:NSFontWeightRegular color:NSColor.secondaryLabelColor frame:NSMakeRect(0, 153, w, 18) in:v];
@@ -372,15 +381,6 @@ static NSColor *accent(void) { return rgb(255, 77, 77); }
 {
     [self stopBridge];
     [NSApp terminate:nil];                      // exit status 0: launchd leaves it quit
-}
-
-// the name the console's DAW list shows for this Mac: the setting the installer keeps (mcu/consolename.py)
-static NSString *consoleName(void)
-{
-    NSData *data = [NSData dataWithContentsOfFile:info(@"SSLSettings") ?: @""];
-    NSDictionary *d = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    NSString *name = [d isKindOfClass:NSDictionary.class] ? d[@"display_name"] : nil;
-    return name.length ? name : @"SoySauce Mac";
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note

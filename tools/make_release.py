@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the folder (and zip) that goes to GitHub, from an allow list, and check it for private values.
 
-    python3 tools/make_release.py [--out DIR] [--version 1.0] [--no-zip]
+    python3 tools/make_release.py [--out DIR] [--version 1.0.1] [--no-zip]
 
 Only the files named below are copied: nothing else in the working folder can leak into a release.
 After copying, every text file is searched for addresses, user names, disk paths and e-mail addresses
@@ -42,6 +42,7 @@ ALLOW = [
     ("mcu/ui.py", "mcu/ui.py"),
     ("mcu/consolename.py", "mcu/consolename.py"),
     ("mcu/winsetup.py", "mcu/winsetup.py"),
+    ("mcu/winabout.py", "mcu/winabout.py"),
     ("mcu/setup-app/setup.m", "mcu/setup-app/setup.m"),
     ("mcu/test_events.py", "mcu/test_events.py"),
     ("mcu/wintray.py", "mcu/wintray.py"),
@@ -131,7 +132,7 @@ def scan(out):
     return problems
 
 
-def build(out_root, version="1.0", allow_missing_license=False):
+def build(out_root, version="1.0.1", allow_missing_license=False):
     """Copy the allow list into <out_root>/SoySauceLink-<version> and return that folder. Exits on any problem."""
     missing = [s for s, _ in ALLOW if not os.path.exists(os.path.join(ROOT, s))]
     if missing == ["LICENSE"] and allow_missing_license:
@@ -154,7 +155,7 @@ def build(out_root, version="1.0", allow_missing_license=False):
 def main():
     ap = argparse.ArgumentParser(description="Build the GitHub release folder")
     ap.add_argument("--out", default=os.path.join(ROOT, "dist"))
-    ap.add_argument("--version", default="1.0")
+    ap.add_argument("--version", default="1.0.1")
     ap.add_argument("--no-zip", action="store_true")
     ap.add_argument("--allow-missing-license", action="store_true", help="for a trial build only")
     args = ap.parse_args()

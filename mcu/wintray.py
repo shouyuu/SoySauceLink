@@ -5,6 +5,7 @@ runs without an icon: start() never raises.
 """
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -75,12 +76,23 @@ def start(log_path, status_path, on_quit):
         def open_folder(icon, item):
             os.startfile(os.path.dirname(log_path))
 
+        def open_about(icon, item):
+            """The information window is tkinter: its own process, started from the setup program kept next to the program."""
+            setup = os.path.join(sysdirs.support_dir(), "SoySauceLink-Setup.exe")
+            if getattr(sys, "frozen", False) and os.path.exists(setup):
+                command = [setup, "--about"]
+            else:
+                root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                command = [sys.executable, os.path.join(root, "soysauce.py"), "--about"]
+            subprocess.Popen(command, close_fds=True)
+
         menu = pystray.Menu(
             pystray.MenuItem(lambda item: status_text(state["info"]), None, enabled=False),
             pystray.MenuItem(t("콘솔 표시 이름: ", "On the console: ") + consolename.get(), None, enabled=False),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(t("로그 열기", "Open log"), open_log),
             pystray.MenuItem(t("로그 폴더 열기", "Open log folder"), open_folder),
+            pystray.MenuItem(t("SoySauce Link 정보", "About SoySauce Link"), open_about),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(t("종료", "Quit"), quit_))
         try:

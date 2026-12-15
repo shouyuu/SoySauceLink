@@ -81,8 +81,8 @@ while time.time() < end and not events["titles"]:
     time.sleep(0.02)
 check(icon is not None and icon.icon == "connected" and "5" in icon.title, "the icon shows the connected state and tooltip: %s" % icon.title)
 labels = [i.text for i in icon.menu.items if isinstance(i, MenuItem)]
-check(len(labels) == 6 and "SoySauce Link" in labels[0] and callable(labels[1]) and "5" in labels[1](None) and "SoySauce" in labels[2],
-      "menu: build, status line, console name, open log, open folder, quit")
+check(len(labels) == 7 and "SoySauce Link" in labels[0] and callable(labels[1]) and "5" in labels[1](None) and wintray.consolename.get() in labels[2],
+      "menu: build, status line, console name, open log, open folder, about, quit")
 quit_item = icon.menu.items[-1]
 quit_item.action(icon, quit_item)
 check(icon.stopped and quit_calls == [1], "Quit stops the icon and asks the bridge to leave")

@@ -4,6 +4,7 @@
     SoySauceLink.exe        the bridge, no window (what starts at login)
     SoySauceLink-Setup.exe  the installer: a menu when opened by double-click, or
                             SoySauceLink-Setup.exe install | uninstall | status | selftest
+    SoySauceLink-Setup.exe --about   the information window of the tray icon
     SoySauceLink-Setup.exe --cli   the same as a menu in a console; --snapshot DIR draws the window's screens
     python3 soysauce.py menu  the same menu on macOS (Setup.command in the disk image opens it)
 
@@ -102,6 +103,9 @@ def main():
     if args and (args[0] in COMMANDS or args[0] == "selftest"):
         code = ui.guarded(run_command, args)
         return code
+    if args[:1] == ["--about"]:                     # the information window (the tray menu opens it)
+        import winabout
+        return winabout.main(args[1:])
     if args == ["menu"] or args == ["--cli"]:       # "menu": what the macOS Setup.command opens in Terminal
         return menu()
     if is_setup() or args[:1] == ["setup"]:         # the setup window

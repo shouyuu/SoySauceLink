@@ -30,6 +30,12 @@ jobs:
           Write-Host "exit code $($p.ExitCode)"
           Get-ChildItem shots -ErrorAction SilentlyContinue | Format-Table Name, Length
           if ($p.ExitCode -ne 0 -or -not (Test-Path shots\1-home.png)) { exit 1 }
+      - name: The information window draws both pages
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\windows\SoySauceLink-Setup.exe -ArgumentList '--about','--snapshot','shots' -Wait -PassThru
+          Write-Host "exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0 -or -not (Test-Path shots\about-start.png)) { exit 1 }
       - name: The setup program reports its state on the console
         shell: pwsh
         run: |
