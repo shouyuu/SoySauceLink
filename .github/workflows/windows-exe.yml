@@ -1,0 +1,49 @@
+name: Windows exe
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests that run without the console
+        run: |
+          python mcu/test_winmidi.py
+          python mcu/test_wintray.py
+          python mcu/test_events.py
+      - name: Build the programs (the tray icon needs pystray and pillow)
+        run: python tools/build_windows.py
+      - name: The setup window draws every screen
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\windows\SoySauceLink-Setup.exe -ArgumentList '--snapshot','shots' -Wait -PassThru
+          Write-Host "exit code $($p.ExitCode)"
+          Get-ChildItem shots -ErrorAction SilentlyContinue | Format-Table Name, Length
+          if ($p.ExitCode -ne 0 -or -not (Test-Path shots\1-home.png)) { exit 1 }
+      - name: The setup program reports its state on the console
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\windows\SoySauceLink-Setup.exe -ArgumentList 'status' -Wait -PassThru
+          Write-Host "exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Attach the setup program and the pictures of its window to a release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            gh release create "${GITHUB_REF_NAME}" dist/windows/SoySauceLink-Setup.exe --title "${GITHUB_REF_NAME}" --notes "Unsigned Windows build." || gh release upload "${GITHUB_REF_NAME}" dist/windows/SoySauceLink-Setup.exe --clobber
+          else
+            tag="build-${GITHUB_RUN_NUMBER}"
+            gh release create "$tag" dist/windows/SoySauceLink-Setup.exe shots/*.png --draft --target "${GITHUB_SHA}" --title "Test build ${GITHUB_RUN_NUMBER}" --notes "Unsigned test build of ${GITHUB_SHA}."
+          fi

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DeviceDefinition vendor="PreSonus" name="CS18AI" classID="{C518A100-18C5-4F0A-9B16-0C5181AAD001}" category="Surface"
+                  nativeCode="JSControlSurfaceDevice"
+                  classFile="CS18AIDevice.js" classFile.functionName="createCS18AIDeviceInstance"
+                  surfaceFile="CS18AI.surface.xml" surfacePlacementSize="16"
+                  scriptFile="CS18AIComponent.js" scriptFile.functionName="createCS18AIComponentInstance"
+                  globalMappingPageCount="1" autoMappingSupported="1"
+                  hostDataFile="PreSonus CS18AI.surfacedata"/>

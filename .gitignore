@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.log
+*.lock
+dist/
+build/
+win_selftest.txt
+.DS_Store
+mcu/buildinfo.py
