@@ -1272,10 +1272,14 @@ class CS18Bridge(fd.FakeDAW):
                 failed = True
             ticks = getattr(self, "status_ticks", 0) + 1
             self.status_ticks = ticks
-            if ticks % 5 == 0 and hasattr(self.port, "stats_line"):      # Windows: what reached us from Studio Pro
-                line = self.port.stats_line()
-                if line:
-                    self.log("MIDI", "--", line)
+            if ticks % 5 == 0:                          # Windows: what reached us from Studio Pro
+                try:
+                    stats = getattr(getattr(self.device, "port", None), "stats_line", None)
+                    line = stats() if stats else None
+                    if line:
+                        self.log("MIDI", "--", line)
+                except Exception as e:                  # this loop also keeps the status file and the stop file alive
+                    self.log("ERR", "--", "midi stats: %r" % e)
             time.sleep(1.0)
 
     def meter_loop(self):

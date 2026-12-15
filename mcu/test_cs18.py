@@ -707,6 +707,24 @@ def main():
             daw.redraw()
         check(b"DA" in heard(3.0), "it comes back with the next song")
         con.s.close()
+        # after a long run the status loop must still be there: it writes the status file the menu bar app shows and
+        # watches the stop file (it once died on a mistake in a rarely run line, and the app said "waiting")
+        import re as _re
+        base = os.path.join(cs18bridge.LOCK_DIR, _re.sub(r"\W+", "_", PORT))
+        with open(base + ".status") as f:
+            age = time.time() - json.load(f)["time"]
+        check(age < 3.0, "the status file is still written every second (%.1f s old)" % age)
+        open(base + ".stop", "w").close()
+        try:
+            proc.wait(8)
+            check(True, "the stop file ends the bridge")
+        except subprocess.TimeoutExpired:
+            check(False, "the stop file ends the bridge")
+        for ext in (".status", ".lock", ".id", ".stop"):                 # the test's own port name: leave nothing behind
+            try:
+                os.remove(base + ext)
+            except OSError:
+                pass
     finally:
         proc.send_signal(signal.SIGINT)
         try:
