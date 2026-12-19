@@ -2,7 +2,7 @@
 
 [English](README.md) | **한국어**
 
-PreSonus StudioLive CS18AI를 macOS와 (실험적으로) Windows의 Fender Studio Pro 8 컨트롤 서페이스로 쓰게 해 줍니다.
+PreSonus StudioLive CS18AI를 macOS와 (실험적으로) Windows의 Fender Studio Pro 8 컨트롤 서페이스로, 그리고 macOS의 Universal Audio LUNA에서도 (실험적으로) 쓰게 해 줍니다.
 
 CS18AI는 DAW와 UCNet으로 통신하며 Studio One 7.2.3까지만 순정으로 연결됩니다. SoySauce Link는 네트워크에서 DAW 역할을
 하면서 콘솔에는 Studio One 7.2.3으로 자신을 알리고, Studio Pro와는 전용 컨트롤 서페이스 장치와 가상 MIDI 포트로
@@ -15,6 +15,7 @@ PreSonus, Fender와 관계없는 비공식 프로젝트입니다.
 
 - 페이더, 팬, 뮤트, 솔로, 셀렉트, 녹음 대기, 트랙 이름과 색, 레이어(트랙·FX·버스·출력)
 - 트랜스포트, 마커, 센드 믹스(Mix 1–8), 오토메이션 모드
+- Option + 뒤로 / 앞으로: 한 마디 이동, 길게 누르면 감기
 - 인서트 목록, 플러그인 창, 플러그인 노브와 바이패스
 - 레벨 미터와 게인 리덕션 미터
 
@@ -24,12 +25,32 @@ PreSonus, Fender와 관계없는 비공식 프로젝트입니다.
 - Touch 모드에서 페이더를 놓으면 콘솔 페이더가 약 0.8–1.0초 뒤에 돌아옵니다(Studio One은 약 0.1초).
 - 콘솔은 보라색을 잘 표현하지 못해, 보라 계열 트랙은 콘솔이 낼 수 있는 가장 가까운 색으로 표시됩니다.
 - Studio Pro가 비정상 종료하면 콘솔에 마지막 상태가 남을 수 있습니다.
-- Windows 지원은 새로 만든 것으로, 아직 Windows 컴퓨터에서 시험하지 못했고 Windows 호출을 흉내 낸 검사만 거쳤습니다. loopMIDI가 필요하고 Studio Pro의 장치 항목은 직접 추가해야 합니다(아래 참고).
+- Windows 지원은 실험 단계이며, Windows 10 컴퓨터 한 대에서 확인했습니다. loopMIDI가 필요하고 Studio Pro의 장치 항목은 직접 추가해야 합니다(아래 참고). LUNA 연동은 macOS 전용입니다.
+
+## LUNA (실험적, macOS 전용)
+
+Studio Pro 대신 LUNA를 조작할 수 있습니다. LUNA에는 가상 Mackie Control 서페이스로 보이므로 LUNA에 설치되는 것은 없습니다.
+설치 창에서 고르거나, 설치 뒤에는 메뉴 막대 아이콘의 **연결할 DAW**에서 트랙 수(8~48)와 함께 바꿀 수 있습니다.
+
+그다음 한 번만 설정합니다.
+
+1. LUNA > 설정 > Controllers에서 8트랙당 Mackie Control을 하나씩 추가하고, 입력과 출력을 `SoySauce MCU 1`,
+   `SoySauce MCU 2` … 순서대로 지정합니다. 이 서페이스들의 "Extender"와 "Focus Module"은 체크하지 말고 "Bank to selected
+   track"은 끕니다. LUNA는 이런 서페이스를 칸 순서대로 이어 붙여 하나의 긴 서페이스로 쓰며, 그래서 콘솔에 1~8, 9~16 …
+   트랙이 차례로 올라옵니다.
+   다른 컨트롤러(조그 휠이 있는 장치 등)는 "Focus Module"을 체크하거나 SoySauce보다 뒤 칸에 두어야 합니다. 그렇지 않으면
+   중간의 8트랙을 가져갑니다. 칸은 모두 6개라 다른 컨트롤러 하나를 함께 쓰면 40트랙입니다.
+2. 콘솔은 Mixer Control을 None으로 두고 Software Control에서 이 컴퓨터의 항목을 고릅니다.
+
+LUNA의 메인 아웃풋 스트립("Show Main track")은 트랙이 아니라 콘솔의 Main 페이더가 됩니다.
+
+되는 것: 트랙 이름, 페이더, 팬, 뮤트, 솔로, 셀렉트, 녹음 대기, 트랜스포트, 레벨 미터. Mackie Control로는 안 되는 것:
+인서트와 플러그인 노브, 센드, 마커, 트랙 색, 게인 리덕션. 트랙 이름은 7글자까지만 표시됩니다. 콘솔 페이더의 맨 위(눈금 +10)가 LUNA의 +12 dB이며, +5 눈금까지는 눈금대로 맞습니다.
 
 ## 필요한 것
 
 - StudioLive CS18AI. 컴퓨터와 같은 서브넷에 있어야 합니다.
-- macOS(27.2에서 확인)와 Command Line Tools(`xcode-select --install`)
+- macOS(27.3에서 확인)와 Command Line Tools(`xcode-select --install`)
 - Fender Studio Pro 8. 노브 배치는 `UCNET Remote` 서페이스 설정에서 복사합니다.
 
 ## Windows에서 필요한 것 (실험적)
@@ -61,7 +82,7 @@ python3 install.py install      # --dry-run은 미리보기, `status`는 설치 
 ```
 
 Windows에서는 `SoySauceLink-Setup.exe`를 열어 설치를 고르거나, 압축을 푼 릴리스 폴더에서 `py -3 install.py install`을 실행합니다(디스크 이미지 없음). 두 loopMIDI 포트가
-필요하고, 메뉴 막대 아이콘 없이 로그인할 때 브리지를 시작하며, Studio Pro의 외부 장치는 직접 추가합니다(받기 포트
+필요하고, 로그인할 때 브리지를 시작해 트레이 아이콘을 띄우며, Studio Pro의 외부 장치는 직접 추가합니다(받기 포트
 `CS18AI to DAW`, 보내기 포트 `CS18AI from DAW`). macOS에서는 둘 다 장치 파일 복사, 노브 매핑 생성, Studio Pro 설정 파일을 백업한 뒤 외부 장치 `CS18AI`(받기·보내기 포트 모두 `CS18AI`)
 추가, 메뉴 막대 앱과 로그인 항목 등록을 합니다. 그 뒤 직접 할 일:
 

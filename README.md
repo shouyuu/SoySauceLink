@@ -2,7 +2,8 @@
 
 **English** | [한국어](README.ko.md)
 
-Use a PreSonus StudioLive CS18AI as a control surface for Fender Studio Pro 8 on macOS and (experimental) Windows.
+Use a PreSonus StudioLive CS18AI as a control surface for Fender Studio Pro 8 on macOS and (experimental) Windows,
+and, experimentally, for Universal Audio LUNA on macOS.
 
 The CS18AI talks UCNet to its DAW and works natively only with Studio One up to 7.2.3. SoySauce Link plays the DAW's
 part on the network, announcing itself to the console as Studio One 7.2.3, and talks to Studio Pro through a custom
@@ -15,6 +16,7 @@ Unofficial project, not affiliated with PreSonus or Fender.
 
 - Faders, pan, mute, solo, select, record arm, track names and colours, layers (tracks, FX, buses, outputs)
 - Transport, markers, send mixes (Mix 1–8), automation modes
+- Option + rewind / forward: one bar back or forward; held, it winds
 - Insert list, plug-in windows, plug-in knobs and bypass
 - Level meters and gain reduction meters
 
@@ -24,12 +26,34 @@ Unofficial project, not affiliated with PreSonus or Fender.
 - In Touch mode the console fader returns after about 0.8–1.0 s (about 0.1 s with Studio One).
 - The console cannot show purple well; such tracks get the nearest colour it can show.
 - If Studio Pro crashes, the console may keep showing its last state.
-- Windows support is new and has only been tried with stand-in Windows calls, not yet on a Windows computer. It needs loopMIDI and does not add Studio Pro's device entry for you (see below).
+- Windows support is experimental: it has been tried on one Windows 10 computer. It needs loopMIDI and does not add Studio Pro's device entry for you (see below). LUNA is macOS only.
+
+## LUNA (experimental, macOS only)
+
+SoySauce Link can drive LUNA instead of Studio Pro. It shows LUNA virtual Mackie Control surfaces, so nothing is
+installed into LUNA. Choose it in the setup window, or later from the menu bar icon under **DAW**, together with the
+number of tracks (8 to 48).
+
+Then, once:
+
+1. In LUNA > Settings > Controllers add one Mackie Control per 8 tracks, with input and output `SoySauce MCU 1`,
+   `SoySauce MCU 2` and so on, in that order. Leave "Extender" and "Focus Module" unticked on these and turn "Bank to
+   selected track" off. LUNA lays all such surfaces side by side in slot order as one long surface, which is how the
+   console gets tracks 1-8, 9-16 and so on.
+   Another controller (a jog wheel unit, for example) needs "Focus Module" ticked, or a slot after the SoySauce ones:
+   otherwise it takes eight tracks out of the middle. LUNA has 6 slots in all, so one other controller leaves 40 tracks.
+2. On the console leave Mixer Control at None and pick this computer's entry in Software Control.
+
+LUNA's main output strip ("Show Main track") becomes the console's Main fader, not one more track.
+
+Works: track names, faders, pan, mute, solo, select, record arm, transport, level meters. Not available over Mackie
+Control: inserts and plug-in knobs, sends, markers, track colours, gain reduction. Track names are cut to 7 letters.
+The top of the console's fader (printed +10) is LUNA's +12 dB; up to the +5 mark the scale matches.
 
 ## Requirements
 
 - StudioLive CS18AI on the same subnet as the computer
-- macOS (tested on 27.2) with the Command Line Tools (`xcode-select --install`)
+- macOS (tested on 27.3) with the Command Line Tools (`xcode-select --install`)
 - Fender Studio Pro 8. Knob layouts are copied from its `UCNET Remote` surface settings.
 
 ## Requirements on Windows (experimental)
@@ -63,7 +87,7 @@ python3 install.py install      # add --dry-run to preview; `status` shows what 
 ```
 
 On Windows open `SoySauceLink-Setup.exe` and choose Install, or run `py -3 install.py install` from the unpacked release (no disk image); it needs the two loopMIDI ports and
-starts the bridge at login without a menu bar icon, and you add the external device in Studio Pro yourself (receive port
+starts the bridge at login with a tray icon, and you add the external device in Studio Pro yourself (receive port
 `CS18AI to DAW`, send port `CS18AI from DAW`). On macOS both ways copy the device files, create the knob mapping, add the external device `CS18AI` (both ports `CS18AI`) to Studio Pro's
 device list after backing up its settings file, and register the menu bar app and login item. Then, by hand:
 

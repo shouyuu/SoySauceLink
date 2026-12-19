@@ -87,6 +87,8 @@ LOG_LIMIT = 5_000_000       # bytes; the log then moves to <name>.old
 
 # what the log leaves out unless --trace: keep-alives, discovery queries, the values going back and
 # forth and every step of a moving fader or knob
+# a bar button still down this long after the press winds (taps measured 0.07-0.23 s), for this long at most
+HOLD_DELAY, HOLD_LIMIT = 0.22, 60.0
 CONTINUOUS = re.compile(r"(/volume|/pan|/level|controls/p\d+/value) = ")
 
 AWAY_TIME = 2.0             # the DAW stays on a bypassed insert this long before going back
@@ -172,6 +174,19 @@ class Device:
                 time.sleep(AIM_TIME)
             flip = self.flip[channel, number] = not self.flip[channel, number]
             self.cc(channel, number, carrier + 1 + (64 if flip else 0))
+
+    def step_bar(self, direction, tapped=None):
+        self.pulse(md.ACT_MARKER, md.BAR_FWD if direction > 0 else md.BAR_BACK)
+
+    def wind(self, direction, released, alive):
+        """Studio Pro's own rewind / forward, held while the button is."""
+        number = md.TRANSPORT.index("fastForward" if direction > 0 else "rewind")
+        self.cc(md.ACT_TRANSPORT, number, 127)
+        try:
+            while alive() and not released.wait(0.2):
+                pass
+        finally:
+            self.cc(md.ACT_TRANSPORT, number, 0)
 
     def pulse(self, channel, number):
         """For controls bound to a command."""
@@ -285,6 +300,7 @@ class CS18Bridge(fd.FakeDAW):
         self.master = fd.UNITY
         self.focus = "mixer/channel/ch1"
         self.channels, self.subs, self.main_entry = [], [], None
+        self.bar_held = {}                       # transport/rewind or fastForward -> set when let go
         self.listen_entry = None
         self.by_strip = {}                          # ("a"|"o", index) -> console path
         self.moved, self.moved_lock = {}, threading.Lock()  # strip values waiting to go out
@@ -314,7 +330,11 @@ class CS18Bridge(fd.FakeDAW):
         self.last_tap = 0.0
         self.focus_changing = False
         self.names = fp16plug.load_plugin_names()
-        self.device = Device(a.port_name, self.report, self.log)
+        if getattr(a, "daw", "studiopro") == "mcu":
+            import mcudevice
+            self.device = mcudevice.McuDevice(a.port_name, self.report, self.log, units=a.mcu_units, scale=CHANNEL_SCALE)
+        else:
+            self.device = Device(a.port_name, self.report, self.log)
         self.device.resend()                        # the DAW may be running already
         threading.Thread(target=self.plugin_loop, daemon=True).start()
         threading.Thread(target=self.meter_loop, daemon=True).start()
@@ -1134,9 +1154,39 @@ class CS18Bridge(fd.FakeDAW):
         elif name in md.TRANSPORT and val >= 0.5:
             act(name)
 
+    def bar_button(self, path, on):
+        """The console sends rewind / fastForward for Option + the transport arrows: one bar when pressed, and it
+        winds while held. Its button is lit for as long."""
+        released = self.bar_held.pop(path, None)
+        if released:
+            released.set()
+        self.to_console(path, 1.0 if on else 0.0)
+        if not on:
+            return
+        released = self.bar_held[path] = threading.Event()
+        direction = -1 if path.endswith("rewind") else 1
+
+        def run():
+            pressed = time.time()
+            end = pressed + HOLD_LIMIT
+            answer = []
+
+            def tapped():               # asked once, HOLD_DELAY after the press: was the button let go by then?
+                if not answer:
+                    answer.append(released.wait(max(0.0, pressed + HOLD_DELAY - time.time())))
+                return answer[0]
+
+            self.device.step_bar(direction, tapped)
+            if tapped():
+                return
+            # a release that never comes (the console gone) must not leave the song running away
+            self.device.wind(direction, released, lambda: self.conn is not None and time.time() < end)
+
+        threading.Thread(target=run, daemon=True).start()
+
     def on_pe(self, path, on):
         if path in ("transport/rewind", "transport/fastForward"):
-            self.device.cc(md.ACT_TRANSPORT, md.TRANSPORT.index(path.split("/")[1]), 127 if on else 0)
+            self.bar_button(path, on)
             return
         parts = path.split("/")
         if len(parts) == 6 and parts[3] == "sends" and parts[5] == "level":
@@ -1400,6 +1450,9 @@ def main(argv=None):
     ap.set_defaults(host_name=default_host_name(), title="CS18AI", log="cs18bridge.log")
     ap.add_argument("--no-markers", dest="markers", action="store_false",
                     help="do not read markers from the saved song")
+    ap.add_argument("--daw", choices=("studiopro", "mcu"), default="studiopro",
+                    help="how the DAW is reached: Studio Pro's device, or as a Mackie Control surface (LUNA)")
+    ap.add_argument("--mcu-units", type=int, default=6, help="Mackie Control units, 8 tracks each (--daw mcu)")
     ap.add_argument("--wait", action="store_true",
                     help="wait while another bridge holds the port instead of exiting (used at login)")
     ap.add_argument("--port-name", default=PORT, help="virtual MIDI port (default %s)" % PORT)
@@ -1414,6 +1467,7 @@ def main(argv=None):
                     help="keep the open plug-in on the console when another channel is selected")
     ap.add_argument("--verbose", action="store_true", help="print every frame, not only bridge events")
     ap.add_argument("--trace", action="store_true", help="log every frame, for looking into a problem")
+    ap.set_defaults(daw=consolename.daw(), mcu_units=consolename.units())      # the settings; the options override them
     a = ap.parse_args(argv)
     if not a.verbose:
         a.quiet = True
@@ -1424,6 +1478,8 @@ def main(argv=None):
     lock = only_one(a.port_name, a.wait)
     # launchd stops the job with SIGTERM: leave like Ctrl+C does, telling the console goodbye
     signal.signal(signal.SIGTERM, signal.default_int_handler)
+    # also when started with SIGINT ignored (a shell's background job): the stop file ends the bridge through it
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     if hasattr(signal, "SIGBREAK"):                 # Windows: Ctrl+Break
         signal.signal(signal.SIGBREAK, signal.default_int_handler)
     b = CS18Bridge(a)

@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ok = 0
@@ -16,6 +17,11 @@ def check(cond, msg):
         raise SystemExit(1)
     ok += 1
     print("ok  ", msg)
+
+
+# the DAW chosen on this computer must not decide what the tests see: every child gets an empty home
+_home = tempfile.mkdtemp(prefix="soy_events_")
+os.environ.update(HOME=_home, APPDATA=_home, LOCALAPPDATA=_home)
 
 
 def events(*args, env=None):
@@ -94,4 +100,24 @@ r = subprocess.run([sys.executable, os.path.join(ROOT, "install.py"), "status", 
                    capture_output=True, text=True, env=dict(env, SOY_NONINTERACTIVE="1"), stdin=subprocess.DEVNULL, timeout=60)
 state = json.loads(r.stdout.splitlines()[0])
 check(state["t"] == "state" and state["name"] == "Laptop" and state["default_name"] == default, "status reports the name and the default")
+# choosing LUNA: the Studio Pro steps are skipped, the setting is kept and the bridge's default follows
+if sys.platform == "win32":
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "install.py"), "install", "--daw", "mcu", "--no-service", "--json"],
+                       capture_output=True, text=True, env=dict(env, SOY_NONINTERACTIVE="1"), stdin=subprocess.DEVNULL, timeout=60)
+    lines = [json.loads(line) for line in r.stdout.splitlines()]
+    check(any(e["t"] == "error" for e in lines) and lines[-1]["code"] != 0, "LUNA is refused on Windows")
+else:
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "install.py"), "install", "--daw", "mcu", "--mcu-units", "4", "--no-service",
+                        "--name", "SoySauce Mac", "--json"], capture_output=True, text=True,
+                       env=dict(env, SOY_NONINTERACTIVE="1"), stdin=subprocess.DEVNULL, timeout=60)
+    lines = [json.loads(line) for line in r.stdout.splitlines()]
+    states = [e["state"] for e in lines if e["t"] == "done"]
+    check(lines[-1] == {"code": 0, "t": "result"} and states == ["skip", "skip", "skip", "skip"], "for LUNA no Studio Pro file is touched")
+    left = [e for e in lines if e["t"] == "numbered"][0]["items"]
+    check(any("SoySauce MCU 4" in item for item in left) and any("SoySauce LUNA" in item for item in left),
+          "the remaining tasks name the four surfaces and the console entry (a default name follows the DAW)")
+    r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); import consolename as c; print(c.daw(), c.units(), c.get()); c.save_daw('studiopro'); print(c.daw(), c.get())" % os.path.join(ROOT, "mcu")],
+                       capture_output=True, text=True, env=env, timeout=60)
+    check(r.stdout.splitlines() == ["mcu 4 SoySauce LUNA", "studiopro SoySauce Mac" if sys.platform != "win32" else "studiopro SoySauce Windows"],
+          "the choice is stored and switching back restores the Studio Pro defaults: %s" % r.stdout.split())
 print("\nALL %d CHECKS PASSED" % ok)

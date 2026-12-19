@@ -28,6 +28,7 @@ OUT = os.path.join(HERE, "surface")
 
 CLASS_ID = "{C518A100-18C5-4F0A-9B16-0C5181AAD001}"
 CHANNELS, OUTPUTS, INSERTS, KNOBS, MARKERS = 128, 16, 16, 25, 32
+BAR_BACK, BAR_FWD = MARKERS + 2, MARKERS + 3        # on the marker channel, after next / previous marker
 TYPED = (("b", 32, "kAudioBus"), ("f", 32, "kAudioFX"), ("v", 16, "kAudioVCA"))    # banks that tell the type
 SYSEX_HEADER = [0x7D, 0x43, 0x18]
 # meters: F0 7D 43 19 <block> then 64 levels of two 7-bit bytes (0..16383), slot = strip * 2 + side,
@@ -204,6 +205,9 @@ def build():
     for i, (name, command) in enumerate((("marker_next", "Goto Next Marker"), ("marker_prev", "Goto Previous Marker"))):
         receive(name, cc(ACT_MARKER, MARKERS + i), "trigger")
         global_map.append('<Command control="%s" command.category="Marker" command.name="%s"/>' % (name, command))
+    for name, number, command in (("bar_back", BAR_BACK, "Rewind Bar"), ("bar_fwd", BAR_FWD, "Forward Bar")):
+        receive(name, cc(ACT_MARKER, number), "trigger")
+        global_map.append('<Command control="%s" command.category="Transport" command.name="%s"/>' % (name, command))
 
     for i, name in enumerate(TRANSPORT):
         output("t_%s" % name)

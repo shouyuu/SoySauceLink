@@ -13,6 +13,7 @@ import json
 import os
 import plistlib
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -34,8 +35,11 @@ ICONS = os.path.join(SUPPORT, "icons")             # menu bar icons, outside the
 MENU_ICONS = ["menu-%s%s.png" % (state, scale) for state in ("on", "waiting", "off-dark", "off-light")
               for scale in ("", "@2x")]
 FILES = ("mcu/cs18bridge.py", "mcu/coremidi.py", "mcu/songmarkers.py", "mcu/fp16plug.py",
-         "mcu/midiport.py", "mcu/midiparse.py", "mcu/winmidi.py", "mcu/winservice.py", "mcu/sysdirs.py", "mcu/filelock.py", "mcu/ui.py", "mcu/wintray.py", "mcu/consolename.py",
+         "mcu/midiport.py", "mcu/midiparse.py", "mcu/winmidi.py", "mcu/winservice.py", "mcu/sysdirs.py", "mcu/filelock.py", "mcu/ui.py", "mcu/wintray.py", "mcu/consolename.py", "mcu/mcudevice.py",
          "mcu/studiopro-device/make_device.py", "fakedaw/fakedaw.py",
+         "tools/fp16_map.py",                        # the menu bar app adds Studio Pro's files with these
+         "mcu/studiopro-device/surface/CS18AI.device", "mcu/studiopro-device/surface/CS18AI.surface.xml",
+         "mcu/studiopro-device/surface/CS18AIComponent.js", "mcu/studiopro-device/surface/CS18AIDevice.js",
          "mcu/builtin-plugins.json",                 # Studio Pro's own plug-in names
          "install.py", "mcu/autostart.py")           # the last two let the installed copy uninstall itself
 OPTIONAL = ("captures/plugin-names.json",)          # names of this computer's plug-ins
@@ -56,7 +60,7 @@ def bundle_info():
         "CFBundleDevelopmentRegion": "en",
         "CFBundleLocalizations": ["en", "ko", "ja"],
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "1.0.2",
+        "CFBundleShortVersionString": "1.1.0",
         "LSUIElement": True,                        # menu bar only, no Dock icon
         "NSLocalNetworkUsageDescription": "SoySauce Link talks to the console on your network.",
         "NSRemovableVolumesUsageDescription": "SoySauce Link reads markers from songs on this disk.",
@@ -163,6 +167,12 @@ def loaded():
     return launchctl("print", "%s/%s" % (domain(), LABEL)).returncode == 0
 
 
+def running_apps():
+    """Process ids of the menu bar app, however it was started (launchd, or opened from the Finder)."""
+    r = subprocess.run(["pgrep", "-f", "SoySauce Link.app/Contents/MacOS/SoySauceLink$"], capture_output=True, text=True)
+    return [int(p) for p in r.stdout.split()]
+
+
 def stop():
     if loaded():
         launchctl("bootout", "%s/%s" % (domain(), LABEL))
@@ -170,6 +180,16 @@ def stop():
             if not loaded():
                 break
             time.sleep(0.1)
+    # a copy that launchd does not manage would stay, and the new one would leave because one is there already
+    for pid in running_apps():
+        try:
+            os.kill(pid, signal.SIGTERM)            # the app stops its bridge, which says goodbye to the console
+        except OSError:
+            pass
+    for _ in range(60):
+        if not running_apps():
+            break
+        time.sleep(0.1)
 
 
 def install():

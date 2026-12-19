@@ -41,6 +41,10 @@ ALLOW = [
     ("mcu/sysdirs.py", "mcu/sysdirs.py"),
     ("mcu/ui.py", "mcu/ui.py"),
     ("mcu/consolename.py", "mcu/consolename.py"),
+    ("mcu/mcudevice.py", "mcu/mcudevice.py"),
+    ("mcu/test_mcu.py", "mcu/test_mcu.py"),
+    ("tools/mcu_sniff.py", "tools/mcu_sniff.py"),
+    ("tools/midi_listen.py", "tools/midi_listen.py"),
     ("mcu/winsetup.py", "mcu/winsetup.py"),
     ("mcu/winabout.py", "mcu/winabout.py"),
     ("mcu/setup-app/setup.m", "mcu/setup-app/setup.m"),
@@ -132,7 +136,7 @@ def scan(out):
     return problems
 
 
-def build(out_root, version="1.0.2", allow_missing_license=False):
+def build(out_root, version="1.1.0", allow_missing_license=False):
     """Copy the allow list into <out_root>/SoySauceLink-<version> and return that folder. Exits on any problem."""
     missing = [s for s, _ in ALLOW if not os.path.exists(os.path.join(ROOT, s))]
     if missing == ["LICENSE"] and allow_missing_license:
@@ -155,7 +159,7 @@ def build(out_root, version="1.0.2", allow_missing_license=False):
 def main():
     ap = argparse.ArgumentParser(description="Build the GitHub release folder")
     ap.add_argument("--out", default=os.path.join(ROOT, "dist"))
-    ap.add_argument("--version", default="1.0.2")
+    ap.add_argument("--version", default="1.1.0")
     ap.add_argument("--no-zip", action="store_true")
     ap.add_argument("--allow-missing-license", action="store_true", help="for a trial build only")
     args = ap.parse_args()

@@ -20,7 +20,7 @@ OUT = os.path.join(ROOT, "dist", "windows")
 WORK = os.path.join(ROOT, "dist", "windows-build")
 SEP = os.pathsep                                                  # PyInstaller's SRC;DEST separator
 MODULES = ("cs18bridge", "fakedaw", "install", "winmidi", "winservice", "sysdirs", "filelock", "midiport", "midiparse",
-           "ui", "consolename", "wintray", "winsetup", "winabout", "buildinfo", "songmarkers", "fp16plug", "fp16_map", "win_selftest", "make_device")
+           "ui", "consolename", "mcudevice", "wintray", "winsetup", "winabout", "buildinfo", "songmarkers", "fp16plug", "fp16_map", "win_selftest", "make_device")
 
 
 def path(*parts):

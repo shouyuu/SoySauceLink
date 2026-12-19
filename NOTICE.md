@@ -3,7 +3,7 @@
 ## Not affiliated
 
 SoySauce Link is an unofficial project. It is not affiliated with, endorsed by, or supported by PreSonus, Fender,
-or the makers of any DAW. PreSonus, StudioLive, Studio One, Fender and Studio Pro are trademarks of their owners.
+or the makers of any DAW. PreSonus, StudioLive, Studio One, Fender, Studio Pro, Universal Audio and LUNA are trademarks of their owners.
 They are used here only to say what the software works with.
 
 비공식 프로젝트이며 PreSonus, Fender 및 각 DAW 제작사와 관련이 없습니다. 위 이름은 각 소유자의 상표이며,

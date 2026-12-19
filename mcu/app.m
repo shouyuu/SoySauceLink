@@ -58,7 +58,8 @@ static BOOL darkAppearance(NSAppearance *a)
 
 @interface App : NSObject <NSApplicationDelegate>
 @property NSStatusItem *item;
-@property NSMenuItem *consoleLine, *dawLine, *toggle;
+@property NSMenuItem *consoleLine, *dawLine, *toggle, *nameLine, *studioItem, *lunaItem;
+@property NSMutableArray<NSMenuItem *> *unitItems;
 @property NSWindow *about;
 @property pid_t child;
 @property BOOL enabled, console;
@@ -133,6 +134,155 @@ static BOOL darkAppearance(NSAppearance *a)
     [self show];
 }
 
+// ---- which DAW the bridge talks to; the choice is kept in the settings the bridge reads when it starts
+- (NSMenuItem *)dawMenuItem
+{
+    NSMenu *sub = [NSMenu new];
+    sub.autoenablesItems = NO;
+    self.studioItem = [sub addItemWithTitle:@"Studio Pro 8" action:@selector(chooseDaw:) keyEquivalent:@""];
+    self.studioItem.representedObject = @"studiopro";
+    self.lunaItem = [sub addItemWithTitle:@"LUNA (Mackie Control)" action:@selector(chooseDaw:) keyEquivalent:@""];
+    self.lunaItem.representedObject = @"mcu";
+    [sub addItem:NSMenuItem.separatorItem];
+    NSMenuItem *head = [sub addItemWithTitle:L(@"LUNA tracks", @"LUNA 트랙 수", @"LUNA のトラック数") action:NULL keyEquivalent:@""];
+    head.enabled = NO;
+    self.unitItems = [NSMutableArray array];
+    for (NSInteger n = 1; n <= 6; n++) {
+        NSMenuItem *m = [sub addItemWithTitle:[NSString stringWithFormat:@"%ld", (long)n * 8] action:@selector(chooseUnits:) keyEquivalent:@""];
+        m.tag = n;
+        m.indentationLevel = 1;
+        [self.unitItems addObject:m];
+    }
+    for (NSMenuItem *m in sub.itemArray)
+        if (m.action)
+            m.target = self;
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:L(@"DAW", @"연결할 DAW", @"接続する DAW") action:NULL keyEquivalent:@""];
+    item.submenu = sub;
+    return item;
+}
+
+- (NSInteger)lunaUnits
+{
+    NSInteger n = [settings()[@"mcu_units"] integerValue];
+    return n >= 1 && n <= 6 ? n : 6;
+}
+
+- (void)showDawChoice
+{
+    BOOL luna = forLuna();
+    self.studioItem.state = luna ? NSControlStateValueOff : NSControlStateValueOn;
+    self.lunaItem.state = luna ? NSControlStateValueOn : NSControlStateValueOff;
+    for (NSMenuItem *m in self.unitItems) {
+        m.enabled = luna;
+        m.state = m.tag == self.lunaUnits ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+    self.nameLine.title = [NSString stringWithFormat:L(@"On the console: %@", @"콘솔 표시 이름: %@", @"コンソールの表示名: %@"), consoleName()];
+}
+
+- (void)keep:(NSDictionary *)changes
+{
+    NSMutableDictionary *d = [settings() mutableCopy];
+    [d addEntriesFromDictionary:changes];
+    if ([d[@"daw"] isEqual:@"studiopro"]) [d removeObjectForKey:@"daw"];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingPrettyPrinted error:nil];
+    [data writeToFile:info(@"SSLSettings") atomically:YES];
+}
+
+- (void)applyChoice
+{
+    self.about = nil;                              // its first page names the DAW
+    [self stopBridge];
+    self.restartAt = 0;
+    [self showDawChoice];
+    [self tick];                                   // starts the bridge again, which reads the settings
+}
+
+- (NSString *)appDirectory      // the program copy: …/app/mcu/cs18bridge.py is what runs
+{
+    NSArray *args = (NSArray *)info(@"SSLArguments");
+    return args.count > 1 ? [[args[1] stringByDeletingLastPathComponent] stringByDeletingLastPathComponent] : nil;
+}
+
+- (BOOL)studioProFilesThere
+{
+    // an older version's files lack the bar steps: they count as not there, so they are written again
+    NSString *xml = [NSString stringWithContentsOfFile:[NSHomeDirectory()
+        stringByAppendingPathComponent:@"Library/Application Support/Fender/Studio Pro 8/User Devices/CS18AI.surface.xml"]
+        encoding:NSUTF8StringEncoding error:nil];
+    return [xml containsString:@"Forward Bar"];
+}
+
+// the Studio Pro files are added by the installer itself (it wants Studio Pro closed); nil when done, else why not
+- (NSString *)addStudioProFiles
+{
+    NSTask *t = [NSTask new];
+    t.launchPath = @"/usr/bin/python3";
+    t.arguments = @[[[self appDirectory] stringByAppendingPathComponent:@"install.py"], @"install", @"--no-service", @"--daw", @"studiopro", @"--json"];
+    t.currentDirectoryPath = [self appDirectory];
+    NSMutableDictionary *env = [NSProcessInfo.processInfo.environment mutableCopy];
+    env[@"LANG"] = [NSLocale.preferredLanguages.firstObject hasPrefix:@"ko"] ? @"ko_KR.UTF-8" : @"en_US.UTF-8";
+    env[@"PYTHONIOENCODING"] = @"utf-8";
+    t.environment = env;
+    NSPipe *out = [NSPipe pipe];
+    t.standardOutput = out;
+    t.standardError = out;
+    @try { [t launch]; } @catch (NSException *e) { return e.reason; }
+    NSData *data = [out.fileHandleForReading readDataToEndOfFile];
+    [t waitUntilExit];
+    NSString *error = nil;
+    for (NSString *line in [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] componentsSeparatedByString:@"\n"]) {
+        NSData *json = [line dataUsingEncoding:NSUTF8StringEncoding];
+        NSDictionary *e = json.length ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
+        if ([e isKindOfClass:NSDictionary.class] && [e[@"t"] isEqual:@"error"]) error = e[@"text"];
+    }
+    return t.terminationStatus == 0 ? nil : error ?: L(@"The installer stopped.", @"설치 프로그램이 멈췄습니다.", @"インストーラが止まりました。");
+}
+
+- (void)tell:(NSString *)title text:(NSString *)body
+{
+    NSAlert *a = [NSAlert new];
+    a.messageText = title;
+    a.informativeText = body;
+    [NSApp activateIgnoringOtherApps:YES];
+    [a runModal];
+}
+
+- (void)lunaSteps
+{
+    NSInteger n = self.lunaUnits;
+    [self tell:L(@"Set up LUNA once", @"LUNA에서 한 번만 설정해 주세요", @"LUNA の設定を一度だけ行ってください")
+          text:[NSString stringWithFormat:L(@"LUNA > Settings > Controllers: add %ld Mackie Control surfaces, input and output 'SoySauce MCU 1' to 'SoySauce MCU %ld', leave 'Extender' and 'Focus Module' unticked and turn 'Bank to selected track' off.\n\nAnother controller: tick its 'Focus Module' or put it after these.\n\nOn the console keep Mixer Control at None and pick “%@” in Software Control.",
+                                            @"LUNA > 설정 > Controllers에서 Mackie Control을 %ld개 추가하고, 입력과 출력을 'SoySauce MCU 1'~'SoySauce MCU %ld'로 지정해 주세요. 'Extender'와 'Focus Module'은 체크하지 말고 'Bank to selected track'은 꺼 주세요.\n\n다른 컨트롤러는 'Focus Module'을 체크하거나 이보다 뒤 칸에 두세요.\n\n콘솔은 Mixer Control을 None으로 두고 Software Control에서 “%@” 항목을 고르세요.",
+                                            @"LUNA > 設定 > Controllers で Mackie Control を %ld 台追加し、入出力を 'SoySauce MCU 1'〜'SoySauce MCU %ld' にしてください。'Extender' と 'Focus Module' はチェックせず、'Bank to selected track' はオフにしてください。\n\nほかのコントローラーは 'Focus Module' をチェックするか、後ろのスロットに置いてください。\n\n本体は Mixer Control を None のままにし、Software Control で「%@」を選びます。"),
+                                          (long)n, (long)n, consoleName()]];
+}
+
+- (void)chooseDaw:(NSMenuItem *)item
+{
+    NSString *daw = item.representedObject;
+    if ([daw isEqual:@"mcu"] == forLuna())
+        return;
+    if ([daw isEqual:@"studiopro"] && ![self studioProFilesThere]) {
+        NSString *why = [self addStudioProFiles];
+        if (why) {
+            [self tell:L(@"Studio Pro could not be set up", @"Studio Pro 설정을 추가하지 못했습니다", @"Studio Pro を設定できませんでした") text:why];
+            return;
+        }
+    }
+    [self keep:@{@"daw": daw}];
+    [self applyChoice];
+    if ([daw isEqual:@"mcu"])
+        [self lunaSteps];
+}
+
+- (void)chooseUnits:(NSMenuItem *)item
+{
+    if (item.tag == self.lunaUnits)
+        return;
+    [self keep:@{@"mcu_units": @(item.tag)}];
+    [self applyChoice];
+}
+
 // ---- what is on screen
 
 - (NSString *)iconName
@@ -175,7 +325,7 @@ static BOOL darkAppearance(NSAppearance *a)
                                               dot:!self.enabled ? gray : self.console ? green : yellow];
     NSString *daw = self.channels
         ? [NSString stringWithFormat:L(@"%@ · %d channels", @"%@ · %d채널", @"%@ · %dチャンネル"), connected, self.channels] : waiting;
-    self.dawLine.attributedTitle = [self line:@"Studio Pro" state:!self.enabled ? off : daw
+    self.dawLine.attributedTitle = [self line:forLuna() ? @"LUNA" : @"Studio Pro" state:!self.enabled ? off : daw
                                           dot:!self.enabled ? gray : self.channels ? green : yellow];
     self.toggle.title = self.enabled ? L(@"Turn Bridge Off", @"브리지 끄기", @"ブリッジを停止") : L(@"Turn Bridge On", @"브리지 켜기", @"ブリッジを開始");
     self.item.button.toolTip = [NSString stringWithFormat:@"SoySauce Link — %@",
@@ -205,12 +355,19 @@ static BOOL darkAppearance(NSAppearance *a)
 // ---- the information window
 
 // the name the console's DAW list shows for this Mac: the setting the installer keeps (mcu/consolename.py)
-static NSString *consoleName(void)
+static NSDictionary *settings(void)
 {
     NSData *data = [NSData dataWithContentsOfFile:info(@"SSLSettings") ?: @""];
     NSDictionary *d = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    NSString *name = [d isKindOfClass:NSDictionary.class] ? d[@"display_name"] : nil;
-    return name.length ? name : @"SoySauce Mac";
+    return [d isKindOfClass:NSDictionary.class] ? d : @{};
+}
+
+static BOOL forLuna(void) { return [settings()[@"daw"] isEqual:@"mcu"]; }
+
+static NSString *consoleName(void)
+{
+    NSString *name = settings()[@"display_name"];
+    return name.length ? name : forLuna() ? @"SoySauce LUNA" : @"SoySauce Mac";
 }
 
 static const CGFloat kW = 420, kH = 568;
@@ -275,9 +432,11 @@ static NSColor *accent(void) { return rgb(255, 77, 77); }
            weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(0, 172, w, 22) in:v];
     [self centred:L(@"It is in the DAW list. Pick it again if it drops.", @"DAW 목록에 표시됩니다. 연결되지 않으면 다시 선택해 주세요.", @"DAW の一覧に出ます。切れたら選び直してください。")
              size:12 weight:NSFontWeightRegular color:NSColor.secondaryLabelColor frame:NSMakeRect(0, 153, w, 18) in:v];
-    [self centred:L(@"Add CS18AI to Studio Pro", @"Studio Pro에 CS18AI를 추가하세요", @"Studio Pro に CS18AI を追加します") size:15
+    [self centred:forLuna() ? L(@"Add Mackie Control to LUNA", @"LUNA에 Mackie Control을 추가하세요", @"LUNA に Mackie Control を追加します")
+                              : L(@"Add CS18AI to Studio Pro", @"Studio Pro에 CS18AI를 추가하세요", @"Studio Pro に CS18AI を追加します") size:15
            weight:NSFontWeightSemibold color:NSColor.labelColor frame:NSMakeRect(0, 116, w, 22) in:v];
-    [self centred:L(@"External Devices → PreSonus → CS18AI, both ports CS18AI", @"외부 장치 → PreSonus → CS18AI, 받기·보내기 모두 CS18AI", @"外部デバイス → PreSonus → CS18AI、送受信ポートは CS18AI")
+    [self centred:forLuna() ? L(@"Settings → Controllers, ports SoySauce MCU 1, 2, …", @"설정 → Controllers, 포트는 SoySauce MCU 1, 2 …", @"設定 → Controllers、ポートは SoySauce MCU 1, 2 …")
+                              : L(@"External Devices → PreSonus → CS18AI, both ports CS18AI", @"외부 장치 → PreSonus → CS18AI, 받기·보내기 모두 CS18AI", @"外部デバイス → PreSonus → CS18AI、送受信ポートは CS18AI")
              size:12 weight:NSFontWeightRegular color:NSColor.secondaryLabelColor frame:NSMakeRect(0, 97, w, 18) in:v];
     NSArray *states = @[@[darkAppearance(NSApp.effectiveAppearance) ? @"menu-off-dark" : @"menu-off-light",
                           L(@"Off", @"꺼짐", @"オフ")], @[@"menu-waiting", L(@"Waiting", @"대기", @"接続待ち")],
@@ -401,9 +560,9 @@ static NSColor *accent(void) { return rgb(255, 77, 77); }
     [menu addItem:NSMenuItem.separatorItem];
     self.consoleLine = [menu addItemWithTitle:@"" action:NULL keyEquivalent:@""];
     self.dawLine = [menu addItemWithTitle:@"" action:NULL keyEquivalent:@""];
-    [menu addItemWithTitle:[NSString stringWithFormat:L(@"On the console: %@", @"콘솔 표시 이름: %@", @"コンソールの表示名: %@"), consoleName()]
-                    action:NULL keyEquivalent:@""];
+    self.nameLine = [menu addItemWithTitle:@"" action:NULL keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
+    [menu addItem:[self dawMenuItem]];
     self.toggle = [menu addItemWithTitle:@"" action:@selector(toggleBridge:) keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:L(@"Open Log", @"로그 열기", @"ログを開く") action:@selector(openLog:) keyEquivalent:@""];
@@ -414,6 +573,7 @@ static NSColor *accent(void) { return rgb(255, 77, 77); }
         if (m.action)
             m.target = self;
     self.item.menu = menu;
+    [self showDawChoice];
     self.enabled = YES;
     [self tick];
     NSTimer *timer = [NSTimer timerWithTimeInterval:1 target:self selector:@selector(tick) userInfo:nil repeats:YES];

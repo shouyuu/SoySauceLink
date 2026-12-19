@@ -209,7 +209,7 @@ def make_image(stage, dmg, bg, icon):
 def main():
     ap = argparse.ArgumentParser(description="Build the .dmg")
     ap.add_argument("--out", default=os.path.join(make_release.ROOT, "dist"))
-    ap.add_argument("--version", default="1.0.2")
+    ap.add_argument("--version", default="1.1.0")
     ap.add_argument("--allow-missing-license", action="store_true", help="for a trial build only")
     args = ap.parse_args()
     if sys.platform != "darwin":

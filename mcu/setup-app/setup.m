@@ -77,21 +77,59 @@ static NSImageView *stateBadge(NSString *state)
 @property NSString *language;
 @property BOOL removing, live;
 @property NSString *chosenName;
+@property NSPopUpButton *dawPop, *unitsPop;
+@property NSTextField *homeNote;
+@property BOOL luna;
+@property NSInteger lunaUnits;
 @property NSString *autoDir;      // --auto DIR: press Install by itself, take a picture of the end and quit (a test)
 @end
 
 @implementation Setup
 
 // ---------------------------------------------------------------- the name on the console
-- (NSString *)defaultName { return @"SoySauce Mac"; }
+- (NSString *)defaultName { return self.luna ? @"SoySauce LUNA" : @"SoySauce Mac"; }
 
-- (NSString *)savedName     // the setting the installer keeps (mcu/consolename.py)
+- (NSDictionary *)settings     // what the installer keeps (mcu/consolename.py)
 {
     NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/SoySauce Link/settings.json"];
     NSData *data = [NSData dataWithContentsOfFile:path];
     NSDictionary *d = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    NSString *name = [d isKindOfClass:NSDictionary.class] ? d[@"display_name"] : nil;
+    return [d isKindOfClass:NSDictionary.class] ? d : @{};
+}
+
+- (NSString *)savedName
+{
+    NSString *name = self.settings[@"display_name"];
     return name.length ? name : self.defaultName;
+}
+
+- (NSString *)homeText
+{
+    if (self.luna)
+        return L(@"LUNA is reached as Mackie Control surfaces: after installing, add them in LUNA's settings. Studio Pro is not needed.",
+                 @"LUNA에는 Mackie Control 장치로 연결됩니다. 설치한 뒤 LUNA 설정에서 장치를 추가해 주세요. Studio Pro는 필요 없습니다.",
+                 @"LUNA には Mackie Control として接続します。インストール後に LUNA の設定で追加してください。Studio Pro は不要です。");
+    return L(@"Before you start, quit Studio Pro. The installer adds the CS18AI device to Studio Pro and a menu bar app that keeps the console connected.",
+             @"시작하기 전에 Studio Pro를 종료해 주세요. 설치하면 Studio Pro에 CS18AI 장치가 추가되고, 콘솔 연결을 유지하는 메뉴 막대 앱이 설치됩니다.",
+             @"始める前に Studio Pro を終了してください。Studio Pro に CS18AI デバイスが追加され、コンソールとの接続を保つメニューバーアプリがインストールされます。");
+}
+
+- (NSString *)homeSub
+{
+    return self.luna ? L(@"Use LUNA with the StudioLive CS18AI", @"StudioLive CS18AI를 LUNA와 연결합니다", @"StudioLive CS18AI を LUNA で使えるようにします")
+                     : L(@"Use Studio Pro 8 with the StudioLive CS18AI", @"StudioLive CS18AI를 Studio Pro 8과 연결합니다", @"StudioLive CS18AI を Studio Pro 8 で使えるようにします");
+}
+
+- (void)dawChosen:(id)sender
+{
+    BOOL followsDefault = [self.nameField.stringValue isEqualToString:self.defaultName];
+    self.luna = self.dawPop.indexOfSelectedItem == 1;
+    if (followsDefault) self.nameField.stringValue = self.defaultName;
+    self.nameField.placeholderString = self.defaultName;
+    self.homeNote.stringValue = self.homeText;
+    self.subtitle.stringValue = self.homeSub;
+    self.unitsPop.hidden = !self.luna;
+    [self refreshHint];
 }
 
 - (void)controlTextDidChange:(NSNotification *)n { [self refreshHint]; }
@@ -113,6 +151,8 @@ static NSImageView *stateBadge(NSString *state)
 
 - (BOOL)installed
 {
+    if (self.luna)          // no Studio Pro files then: the program copy is the sign
+        return [NSFileManager.defaultManager fileExistsAtPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/SoySauce Link/app"]];
     NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Fender/Studio Pro 8/User Devices"];
     return [NSFileManager.defaultManager fileExistsAtPath:[dir stringByAppendingPathComponent:@"CS18AI.device"]];
 }
@@ -392,19 +432,38 @@ static NSImageView *stateBadge(NSString *state)
 - (void)home
 {
     [self clear];
+    NSDictionary *saved = self.settings;
+    self.luna = [saved[@"daw"] isEqual:@"mcu"];
+    self.lunaUnits = [saved[@"mcu_units"] integerValue] ?: 6;
     BOOL installed = [self installed];
-    [self head:@"SoySauce Link"
-          sub:L(@"Use Studio Pro 8 with the StudioLive CS18AI", @"StudioLive CS18AI를 Studio Pro 8과 연결합니다", @"StudioLive CS18AI を Studio Pro 8 で使えるようにします")];
+    [self head:@"SoySauce Link" sub:self.homeSub];
     NSStackView *state = [self row:@[badge(installed ? @"checkmark.circle.fill" : @"circle.dashed", installed ? NSColor.systemGreenColor : NSColor.tertiaryLabelColor, 17),
         text(installed ? L(@"Installed", @"설치되어 있습니다", @"インストール済み") : L(@"Not installed", @"설치되어 있지 않습니다", @"未インストール"),
              13, NSFontWeightMedium, NSColor.labelColor)]];
     state.alignment = NSLayoutAttributeCenterY;
-    NSTextField *note = text(L(@"Before you start, quit Studio Pro. The installer adds the CS18AI device to Studio Pro and a menu bar app that keeps the console connected.",
-                               @"시작하기 전에 Studio Pro를 종료해 주세요. 설치하면 Studio Pro에 CS18AI 장치가 추가되고, 콘솔 연결을 유지하는 메뉴 막대 앱이 설치됩니다.",
-                               @"始める前に Studio Pro を終了してください。Studio Pro に CS18AI デバイスが追加され、コンソールとの接続を保つメニューバーアプリがインストールされます。"),
-                             13, NSFontWeightRegular, NSColor.secondaryLabelColor);
+    NSTextField *note = text(self.homeText, 13, NSFontWeightRegular, NSColor.secondaryLabelColor);
+    self.homeNote = note;
     [self add:state];
     [self add:note];
+    NSTextField *dawLabel = text(L(@"DAW", @"연결할 DAW", @"接続する DAW"), 12, NSFontWeightSemibold, NSColor.labelColor);
+    self.dawPop = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    [self.dawPop addItemsWithTitles:@[@"Studio Pro 8", @"LUNA (Mackie Control)"]];
+    [self.dawPop selectItemAtIndex:self.luna ? 1 : 0];
+    self.dawPop.controlSize = NSControlSizeLarge;
+    self.dawPop.target = self;
+    self.dawPop.action = @selector(dawChosen:);
+    self.unitsPop = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    for (NSInteger n = 1; n <= 6; n++)
+        [self.unitsPop addItemWithTitle:[NSString stringWithFormat:L(@"%ld tracks", @"%ld트랙", @"%ldトラック"), (long)n * 8]];
+    [self.unitsPop selectItemAtIndex:self.lunaUnits - 1];
+    self.unitsPop.controlSize = NSControlSizeLarge;
+    self.unitsPop.hidden = !self.luna;
+    NSStackView *choice = [NSStackView stackViewWithViews:@[self.dawPop, self.unitsPop]];
+    choice.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    choice.spacing = 10;
+    [self.content addArrangedSubview:dawLabel];
+    [self.content setCustomSpacing:18 afterView:note];
+    [self.content addArrangedSubview:choice];
     NSTextField *label = text(L(@"Name on the console", @"콘솔에 표시되는 이름", @"コンソールでの表示名"), 12, NSFontWeightSemibold, NSColor.labelColor);
     self.nameField = [NSTextField textFieldWithString:[self savedName]];
     self.nameField.placeholderString = [self defaultName];
@@ -414,7 +473,7 @@ static NSImageView *stateBadge(NSString *state)
     self.nameField.translatesAutoresizingMaskIntoConstraints = NO;
     self.nameHint = text(@"", 12, NSFontWeightRegular, NSColor.secondaryLabelColor);
     [self add:label];
-    [self.content setCustomSpacing:18 afterView:note];
+    [self.content setCustomSpacing:16 afterView:choice];
     [self add:self.nameField];
     [self.nameField.widthAnchor constraintEqualToAnchor:self.content.widthAnchor].active = YES;
     [self add:self.nameHint];
@@ -571,7 +630,8 @@ static NSImageView *stateBadge(NSString *state)
 - (void)begin
 {
     [self progress:self.removing ? L(@"Checking", @"확인하는 중", @"確認中") : L(@"Checking this PC", @"이 컴퓨터를 확인하는 중", @"このコンピュータを確認中")];
-    [self run:@"check" extra:self.forced done:^(int code) {
+    NSArray *daw = self.removing ? @[] : @[@"--daw", self.luna ? @"mcu" : @"studiopro"];
+    [self run:@"check" extra:[daw arrayByAddingObjectsFromArray:self.forced] done:^(int code) {
         if (code != 0) {
             if (self.errorText) { [self finished:1]; return; }
             [self failedChecks];
@@ -579,7 +639,8 @@ static NSImageView *stateBadge(NSString *state)
         }
         [self progress:self.removing ? L(@"Removing", @"제거하는 중", @"削除中") : L(@"Installing", @"설치하는 중", @"インストール中")];
         [self run:self.removing ? @"uninstall" : @"install"
-            extra:[(self.removing ? @[@"--yes"] : @[@"--yes", @"--name", self.chosenName ?: @""]) arrayByAddingObjectsFromArray:self.forced]
+            extra:[(self.removing ? @[@"--yes"] : @[@"--yes", @"--name", self.chosenName ?: @"", @"--daw", self.luna ? @"mcu" : @"studiopro",
+                                                     @"--mcu-units", [NSString stringWithFormat:@"%ld", (long)self.lunaUnits]]) arrayByAddingObjectsFromArray:self.forced]
              done:^(int code2) {
             [self finished:code2];
             if (self.autoDir) {
@@ -595,6 +656,7 @@ static NSImageView *stateBadge(NSString *state)
 {
     self.removing = NO;
     if (self.nameField) self.chosenName = self.nameField.stringValue;        // the home screen's field (empty: the default)
+    if (self.unitsPop) self.lunaUnits = self.unitsPop.indexOfSelectedItem + 1;
     if (![self toolsReady]) { [self toolsNeeded]; return; }
     [self begin];
 }
@@ -675,6 +737,11 @@ static NSImageView *stateBadge(NSString *state)
     if (!self.live) [self.window orderBack:nil];
     [self home];
     [self shot:dir name:@"1-home"];
+    [self.dawPop selectItemAtIndex:1];
+    [self dawChosen:nil];
+    [self shot:dir name:@"1-home-luna"];
+    [self.dawPop selectItemAtIndex:0];
+    [self dawChosen:nil];
     [self toolsNeeded];
     [self shot:dir name:@"2-tools"];
     [self progress:L(@"Checking this PC", @"이 컴퓨터를 확인하는 중", @"このコンピュータを確認中")];

@@ -216,7 +216,7 @@ def main():
     disc.settimeout(5)
     proc = subprocess.Popen([sys.executable, os.path.join(HERE, "cs18bridge.py"), "--bind", "127.0.0.1",
                              "--announce-addr", "127.0.0.1", "--discovery-port", str(disc.getsockname()[1]),
-                             "--port-name", PORT, "--log", log, "--interval", "0.3", "--recent", recent],
+                             "--port-name", PORT, "--daw", "studiopro", "--log", log, "--interval", "0.3", "--recent", recent],
                             stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
                             env=dict(os.environ, CS18_PLUGIN_NAMES=names))
     try:
@@ -509,8 +509,16 @@ def main():
         check(daw.actions == [("marker", 1), ("marker", md.MARKERS)], "marker recall and next marker")
         daw.actions.clear()
         got(1.0, pv("transport/start", 1.0), ("PE", pe("transport/rewind", True)), ("PE", pe("transport/rewind", False)))
-        check(("transport", "start", 127) in daw.actions and ("transport", "rewind", 127) in daw.actions
-              and ("transport", "rewind", 0) in daw.actions, "transport")
+        check(("transport", "start", 127) in daw.actions and ("marker", md.BAR_BACK) in daw.actions, "transport")
+        check(daw.actions.count(("marker", md.BAR_BACK)) == 1, "Option + rewind is one bar back")
+        daw.actions.clear()
+        r = got(1.2, ("PE", pe("transport/fastForward", True)))
+        check(daw.actions.count(("marker", md.BAR_FWD)) == 1 and ("transport", "fastForward", 127) in daw.actions
+              and ("transport", "fastForward", 0) not in daw.actions and r.get("transport/fastForward") == 1.0,
+              "held, one bar and then Studio Pro winds, with the button lit %r" % daw.actions)
+        r = got(0.6, ("PE", pe("transport/fastForward", False)))
+        check(daw.actions.count(("transport", "fastForward", 0)) == 1 and r.get("transport/fastForward") == 0.0,
+              "let go, the winding stops and the light goes out")
         # the lights: a press that changes nothing in the DAW (stop while stopped) must not leave the console's light off
         r = got(1.5, pv("transport/stop", 1.0))
         r = got(0.1, pv("transport/stop", 0.0))

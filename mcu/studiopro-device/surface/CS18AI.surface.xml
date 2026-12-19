@@ -9178,6 +9178,12 @@
 		<Control name="marker_prev" type="trigger" options="receive">
 			<MidiMessage status="Controller" address="33" channel="12"/>
 		</Control>
+		<Control name="bar_back" type="trigger" options="receive">
+			<MidiMessage status="Controller" address="34" channel="12"/>
+		</Control>
+		<Control name="bar_fwd" type="trigger" options="receive">
+			<MidiMessage status="Controller" address="35" channel="12"/>
+		</Control>
 		<Control name="t_start" options="transmit"/>
 		<Control name="t_in_start" type="trigger" options="receive">
 			<MidiMessage status="Controller" address="0" channel="13"/>
@@ -9912,6 +9918,8 @@
 			<Command control="marker[31]" command.category="Marker" command.name="Recall Marker 32"/>
 			<Command control="marker_next" command.category="Marker" command.name="Goto Next Marker"/>
 			<Command control="marker_prev" command.category="Marker" command.name="Goto Previous Marker"/>
+			<Command control="bar_back" command.category="Transport" command.name="Rewind Bar"/>
+			<Command control="bar_fwd" command.category="Transport" command.name="Forward Bar"/>
 		</Global>
 		<DeviceMapping device="MixerConsole" name="MixerMapping">
 			<PlacementBank target="RemoteAllBank" pagesize="128" name="AllBank">

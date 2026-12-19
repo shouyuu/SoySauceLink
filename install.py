@@ -140,6 +140,10 @@ def setup_loopmidi(confirm):
     ui.info(names)
 
 
+def chosen_daw(args):
+    return getattr(args, "daw", None) or consolename.daw()
+
+
 def preflight(args, report=False):
     """Everything that must be true before a file is written, shown as one list. A person at the keyboard can fix
     what is wrong and check again; a script gets the error. With report=True the failed messages are returned
@@ -148,7 +152,7 @@ def preflight(args, report=False):
                     and args.music_devices == MUSIC_DEVICES)
     out_name, in_name = ("CS18AI to DAW", "CS18AI from DAW")
     checks = []
-    if default_dirs and not args.dry_run:
+    if default_dirs and not args.dry_run and (args.command == "uninstall" or chosen_daw(args) != "mcu"):
         checks.append((
             lambda: not studio_pro_running(),
             t("Studio Pro가 종료되어 있음", "Studio Pro is closed"),
@@ -356,6 +360,18 @@ def autostart(cmd):
 def left_for_you(args):
     name = consolename.get()
     pick = t("콘솔의 DAW 목록에서 '%s' 항목을 고르세요." % name, "In the console's DAW list, choose '%s'." % name)
+    if chosen_daw(args) == "mcu":
+        n = consolename.units()
+        return [
+            t("권한 창이 뜨면 로컬 네트워크와 이동식 볼륨 접근을 허용하세요.", "If permission windows appear, allow local network and removable volume access."),
+            t("LUNA > 설정 > Controllers에서 Mackie Control을 %d개 추가하세요.\n입력과 출력은 차례대로 'SoySauce MCU 1' ~ 'SoySauce MCU %d' (Extender·Focus Module 체크는 해제, 다른 컨트롤러는 Focus Module을 체크하거나 뒤 칸에)" % (n, n),
+              "LUNA > Settings > Controllers: add %d Mackie Control surfaces.\nInput and output in order: 'SoySauce MCU 1' to 'SoySauce MCU %d' (leave Extender and Focus Module unticked; another controller gets Focus Module ticked or a later slot)" % (n, n)),
+            t("같은 화면에서 'Bank to selected track'을 끄세요. 켜 두면 트랙을 고를 때마다 콘솔의 트랙 배치가 바뀝니다.",
+              "On the same page turn 'Bank to selected track' off, or the console's tracks move each time you select one."),
+            t("콘솔의 Mixer Control은 None으로 두세요(콘솔 자체 MCU 모드와 부딪치지 않도록).",
+              "Leave the console's Mixer Control at None (its own MCU mode would compete)."),
+            pick,
+        ]
     out_name, in_name = ("CS18AI to DAW", "CS18AI from DAW")
     if WINDOWS:
         import winmidi
@@ -384,32 +400,48 @@ def left_for_you(args):
 
 def install(args):
     check_system(args)
-    ui.title(t("StudioLive CS18AI와 Studio Pro 8을 연결합니다", "Connects the StudioLive CS18AI to Studio Pro 8"))
+    luna = chosen_daw(args) == "mcu"
+    if luna and WINDOWS:
+        fail("LUNA 연동은 macOS에서만 쓸 수 있습니다.", "The LUNA connection is for macOS only.")
+    ui.title(t("StudioLive CS18AI와 LUNA를 연결합니다", "Connects the StudioLive CS18AI to LUNA") if luna else
+             t("StudioLive CS18AI와 Studio Pro 8을 연결합니다", "Connects the StudioLive CS18AI to Studio Pro 8"))
     preflight(args)
-    if args.name is not None and not args.dry_run:
-        consolename.save(args.name)                 # before the bridge starts: it reads the name then
+    if not args.dry_run:                            # before the bridge starts: it reads these then
+        if args.daw is not None or args.mcu_units is not None:
+            consolename.save_daw(chosen_daw(args), args.mcu_units)
+        if args.name is not None:
+            consolename.save(args.name)
     ui.section(t("설치 (미리보기)" if args.dry_run else "설치", "Installing (preview)" if args.dry_run else "Installing"))
     dry = args.dry_run
 
+    not_for_luna = t("LUNA에는 필요 없음", "not needed for LUNA")
     ui.step(1, 4, t("장치 파일", "Device files"))
-    generate_device()
-    n = copy_device(args.devices_dir, dry)
-    ui.done(t("%d개 복사" % n, "%d copied" % n) if n and not dry else
-            t("%d개 복사 예정" % n, "%d to copy" % n) if n else t("최신 상태", "up to date"))
+    if luna:
+        ui.done(not_for_luna, "skip")
+    else:
+        generate_device()
+        n = copy_device(args.devices_dir, dry)
+        ui.done(t("%d개 복사" % n, "%d copied" % n) if n and not dry else
+                t("%d개 복사 예정" % n, "%d to copy" % n) if n else t("최신 상태", "up to date"))
 
     ui.step(2, 4, t("노브 매핑", "Knob mapping"))
-    if not dry:
-        os.makedirs(args.surface_data, exist_ok=True)
-    summary = write_mapping(args.surface_data, dry)
-    if summary.startswith("0 plug-ins"):
-        ui.done(t("콘솔의 노브 배치 데이터를 못 찾음", "console knob layout not found"), "warn")
-        ui.info(t("PreSonus UCNET Remote가 필요합니다. 없으면 플러그인 노브가 동작하지 않습니다.",
-                  "PreSonus UCNET Remote is needed. Without it plug-in knobs do not work."))
+    if luna:
+        ui.done(not_for_luna, "skip")
     else:
-        ui.done(summary)
+        if not dry:
+            os.makedirs(args.surface_data, exist_ok=True)
+        summary = write_mapping(args.surface_data, dry)
+        if summary.startswith("0 plug-ins"):
+            ui.done(t("콘솔의 노브 배치 데이터를 못 찾음", "console knob layout not found"), "warn")
+            ui.info(t("PreSonus UCNET Remote가 필요합니다. 없으면 플러그인 노브가 동작하지 않습니다.",
+                      "PreSonus UCNET Remote is needed. Without it plug-in knobs do not work."))
+        else:
+            ui.done(summary)
 
     ui.step(3, 4, t("Studio Pro 장치", "Studio Pro device"))
-    if WINDOWS:
+    if luna:
+        ui.done(not_for_luna, "skip")
+    elif WINDOWS:
         ui.done(t("직접 추가 (아래 안내)", "add by hand (see below)"), "skip")
     elif args.no_device_entry:
         ui.done(t("건너뜀, 직접 추가", "skipped, add by hand"), "skip")
@@ -547,8 +579,18 @@ def loopmidi(args):
 
 def status(args):
     generate_device()
-    ui.emit("state", installed=installed(args), name=consolename.get(), default_name=consolename.default())
+    ui.emit("state", installed=installed(args), name=consolename.get(), default_name=consolename.default(),
+            daw=consolename.daw(), mcu_units=consolename.units())
     ui.title(t("현재 상태", "Current state"))
+    if consolename.daw() == "mcu":
+        ui.section("LUNA")
+        ui.line("ok", t("Mackie Control %d개로 연결" % consolename.units(), "connects as %d Mackie Control surfaces" % consolename.units()))
+        ui.section(t("메뉴 막대 앱", "Menu bar app"))
+        r = run([sys.executable, os.path.join(MCU, "autostart.py"), "status"])
+        for text in (r.stdout + r.stderr).strip().splitlines():
+            ui.info(text.strip())
+        ui.blank()
+        return
     ui.section(t("Studio Pro", "Studio Pro"))
     outdated = []
     for name in DEVICE_FILES:
@@ -589,7 +631,10 @@ def status(args):
 
 
 def installed(args=None):
-    """True when the device files are in Studio Pro's folder (for the menu's one-line state)."""
+    """True when the device files are in Studio Pro's folder (for the menu's one-line state); with LUNA chosen,
+    when the program copy is there."""
+    if consolename.daw() == "mcu":
+        return os.path.isdir(os.path.join(SUPPORT, "app"))
     folder = args.devices_dir if args is not None else DEVICES
     return all(os.path.exists(os.path.join(folder, f)) for f in DEVICE_FILES)
 
@@ -605,6 +650,8 @@ def main(argv=None):
     ap.add_argument("--no-device-entry", action="store_true", help="do not touch Studio Pro's external device list")
     ap.add_argument("--yes", action="store_true", help="uninstall without asking")
     ap.add_argument("--keep-logs", action="store_true", help="uninstall but keep the log folder")
+    ap.add_argument("--daw", choices=consolename.DAWS, default=None, help="studiopro, or mcu (a Mackie Control surface, for LUNA)")
+    ap.add_argument("--mcu-units", type=int, default=None, help="Mackie Control units for --daw mcu (8 tracks each, up to 6)")
     ap.add_argument("--name", default=None, help="the name the console's DAW list shows for this computer (empty: the default)")
     ap.add_argument("--json", action="store_true", help="report as JSON lines, for the setup window; asks nothing")
     args = ap.parse_args(argv)
