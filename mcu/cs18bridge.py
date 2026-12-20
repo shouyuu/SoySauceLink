@@ -1302,7 +1302,11 @@ class CS18Bridge(fd.FakeDAW):
         path = os.path.join(LOCK_DIR, "%s.status" % re.sub(r"\W+", "_", self.a.port_name))
         stop_file = os.path.join(LOCK_DIR, "%s.stop" % re.sub(r"\W+", "_", self.a.port_name))
         failed = False
+        ticked = time.time()
         while True:
+            gap, ticked = time.time() - ticked, time.time()
+            if gap > 5.0:                               # one tick a second: the computer slept (or stood still)
+                self.log("BRIDGE", "--", "the computer was asleep for about %d s" % gap)
             if os.path.exists(stop_file):               # "please leave": as Ctrl+C does, telling the console goodbye
                 try:
                     os.remove(stop_file)

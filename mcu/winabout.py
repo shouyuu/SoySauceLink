@@ -13,7 +13,7 @@ if not getattr(sys, "frozen", False):
 import consolename  # noqa: E402
 import ui  # noqa: E402
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 W, H = 420, 568
 BG, INK, SECOND, TERTIARY = "#ffffff", "#1b1b1b", "#6a6a6a", "#9a9a9a"
 ACCENT, PILL = "#ff4d4d", "#f0f0f0"

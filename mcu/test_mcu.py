@@ -383,6 +383,11 @@ dev.on_midi(unit, bytes([0xD0, 0x0C]))
 level = dev.levels[0]
 dev.on_midi(unit, bytes([0xD0, 0x0F]))
 check(level > 0 and dev.levels[0] == level and dev.levels[1] == level, "the overload-light-off message is not a level")
+n = len(logs)
+for value in (0x7F, 0x7F, 0x7F, 0x00, 0x00):
+    unit.changed.clear()
+    dev.on_midi(unit, bytes([0x90, mcudevice.BANK_RIGHT, value]))
+check(len(logs) == n + 2 and unit.changed.is_set(), "a repeated bank light is logged once, and still counts as an answer")
 
 
 def row(units, **kw):

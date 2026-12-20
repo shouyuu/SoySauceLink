@@ -726,6 +726,10 @@ def main():
         try:
             proc.wait(8)
             check(True, "the stop file ends the bridge")
+            with open(log, encoding="utf-8", errors="replace") as f:
+                written = f.read()
+            check(written.startswith("---- 20") and "CS18AI disconnected after" in written
+                  and "the console closed the connection" in written, "the log says the day and why a connection ended")
         except subprocess.TimeoutExpired:
             check(False, "the stop file ends the bridge")
         for ext in (".status", ".lock", ".id", ".stop"):                 # the test's own port name: leave nothing behind

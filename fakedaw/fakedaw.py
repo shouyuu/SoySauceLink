@@ -349,6 +349,10 @@ class FakeDAW:
                                    direction, ty, summary)
         hx = raw.hex() if self.a.full_hex else raw[:96].hex() + ("..." if len(raw) > 96 else "")
         with self.lock:
+            day = time.strftime("%Y-%m-%d")
+            if day != getattr(self, "log_day", None):       # the lines carry the time only: say which day it is
+                self.log_day = day
+                self.log_f.write("---- %s ----\n" % day)
             self.log_f.write(line + ("  | " + hx if raw else "") + "\n")
             self.log_f.flush()
         if not self.a.quiet and ty not in ("KA", "MS", "MB"):
@@ -367,7 +371,13 @@ class FakeDAW:
         try:
             self.udp.sendto(raw, (self.a.announce_addr, self.a.discovery_port))
         except OSError as e:
-            self.log("ERR", ty, "announce failed: %s" % e)
+            if str(e) != getattr(self, "announce_error", None):     # once: a sleeping computer fails for hours
+                self.announce_error = str(e)
+                self.log("ERR", ty, "announce failed: %s" % e)
+        else:
+            if getattr(self, "announce_error", None):
+                self.announce_error = None
+                self.log("BRIDGE", "--", "announcing works again")
 
     def send(self, frames, note=None):
         conn = self.conn
@@ -452,6 +462,7 @@ class FakeDAW:
         self.conn, self.peer = conn, addr
         self.log("TCP", "--", "CS18AI connected from %s:%d" % addr)
         print(">> CS18AI connected from %s:%d" % addr, flush=True)
+        since, why, unsubscribed = time.time(), "the bridge is stopping", False
         buf = b""
         conn.settimeout(1.0)
         last_rx = time.time()
@@ -459,14 +470,17 @@ class FakeDAW:
             try:
                 data = conn.recv(65536)
                 if not data:
+                    why = "the console closed the connection"
                     break
                 last_rx = time.time()
             except socket.timeout:
                 if time.time() - last_rx > self.a.timeout:
                     self.log("TCP", "--", "no data for %.0f s, dropping" % self.a.timeout)
+                    why = "nothing heard from the console: switched off, asleep or off the network"
                     break
                 continue
-            except OSError:
+            except OSError as e:
+                why = "the connection ended: %s" % e
                 break
             buf += data
             frames, buf = split_frames(buf)
@@ -481,7 +495,10 @@ class FakeDAW:
                         continue
                     if frm != b"\x00\x00":
                         self.cs_tag = frm
+                    if obj.get("id") == "Unsubscribe":
+                        unsubscribed = True
                     if obj.get("id") == "Subscribe":
+                        unsubscribed = False
                         threading.Thread(target=self.on_subscribe, daemon=True).start()
                     elif obj.get("id") == "InvokeCommand":
                         self.on_command(obj)
@@ -492,7 +509,9 @@ class FakeDAW:
                     on = tail[:2] == b"\x02\x00"
                     (self.touched.add if on else self.touched.discard)(path)
                     self.on_pe(path, on)
-        self.log("TCP", "--", "CS18AI disconnected")
+        if unsubscribed:
+            why = "the console said goodbye (Unsubscribe): another DAW was picked on it, or it was switched off"
+        self.log("TCP", "--", "CS18AI disconnected after %d s: %s" % (time.time() - since, why))
         print(">> CS18AI disconnected", flush=True)
         if self.conn is conn:
             self.conn = None

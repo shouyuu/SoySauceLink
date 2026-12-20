@@ -193,9 +193,11 @@ class McuDevice:
             on = kind == 0x90 and m[2] >= 0x40
             note = m[1]
             moved = unit.index == 0 and note == BANK_LEFT and on and unit.leds.get(note) is False
+            said = unit.leds.get(note)
             unit.leds[note] = on
             if note in (BANK_LEFT, BANK_RIGHT):
-                unit.changed.set()
+                unit.changed.set()                                # every one: it answers a bank press
+            if note in (BANK_LEFT, BANK_RIGHT) and said is not on:  # LUNA repeats them: log changes only
                 self.log("MCU", "--", "unit %d bank %s light %s" % (unit.index + 1, "left" if note == BANK_LEFT else "right", "on" if on else "off"))
             if moved and self.homed and not self.homing and not self.behind:
                 self.homed = False                                # the row was moved: back to the start

@@ -60,7 +60,7 @@ def bundle_info():
         "CFBundleDevelopmentRegion": "en",
         "CFBundleLocalizations": ["en", "ko", "ja"],
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "1.1.0",
+        "CFBundleShortVersionString": "1.1.1",
         "LSUIElement": True,                        # menu bar only, no Dock icon
         "NSLocalNetworkUsageDescription": "SoySauce Link talks to the console on your network.",
         "NSRemovableVolumesUsageDescription": "SoySauce Link reads markers from songs on this disk.",
